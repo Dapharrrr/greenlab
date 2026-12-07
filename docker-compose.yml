@@ -1,0 +1,67 @@
+# GreenLab - Forecast 2.0
+# Base PostgreSQL analytique (cible d'Airbyte + dbt).
+# Airbyte est déployé à part via abctl (cf. docs/journal.md, étape 0).
+services:
+  postgres:
+    image: postgres:16
+    container_name: greenlab-postgres
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      AIRBYTE_DB_USER: ${AIRBYTE_DB_USER}
+      AIRBYTE_DB_PASSWORD: ${AIRBYTE_DB_PASSWORD}
+      DBT_DB_USER: ${DBT_DB_USER}
+      DBT_DB_PASSWORD: ${DBT_DB_PASSWORD}
+    volumes:
+      - greenlab_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Stockage objet compatible S3 (équivalent local d'Amazon S3) :
+  # zone d'atterrissage des fichiers sources lus par le connecteur Airbyte S3.
+  s3:
+    image: chrislusf/seaweedfs:latest
+    container_name: greenlab-s3
+    restart: unless-stopped
+    ports:
+      - "8333:8333"
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        printf '{"identities":[{"name":"greenlab","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","List","Tagging","Write"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -volume.max=5 -master.volumeSizeLimitMB=256
+    volumes:
+      - greenlab_s3data:/data
+
+  # Planificateur dbt : exécute "dbt build" toutes les heures à H+20 (après la synchro
+  # Airbyte de H+05). Équivalent local de la tâche ECS planifiée par EventBridge.
+  dbt-scheduler:
+    build:
+      context: ./dbt
+      target: scheduler
+    image: greenlab-dbt:scheduler
+    container_name: greenlab-dbt-scheduler
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      TZ: Europe/Paris
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  greenlab_pgdata:
+  greenlab_s3data:
