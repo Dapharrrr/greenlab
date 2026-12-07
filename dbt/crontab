@@ -1,0 +1,5 @@
+# Planification dbt (fuseau : variable TZ du conteneur, Europe/Paris).
+# Airbyte synchronise à H+05 ; dbt transforme et teste à H+20, une fois les données chargées.
+20 * * * * dbt source freshness --profiles-dir . ; dbt build --profiles-dir .
+# Documentation (catalogue + lineage) régénérée chaque nuit
+0 3 * * * dbt docs generate --profiles-dir .
