@@ -1,0 +1,16 @@
+version: 2
+models:
+  - name: rpt_data_quality_daily
+    description: >
+      Indicateurs de qualité par station et par jour : nombre de relevés reçus et
+      attendus, taux de complétude, plus grand trou, valeurs manquantes par mesure,
+      date du dernier chargement.
+    columns:
+      - name: completeness_pct
+        description: Relevés reçus / attendus (%). Les relevés sont attendus au pas nominal de la station, entre le premier et le dernier relevé de sa série.
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 105}}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_key, date_key]
