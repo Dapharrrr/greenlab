@@ -1,0 +1,13 @@
+# Les secrets viennent de ../.env (chargé par scripts/dbt.sh) : rien en clair ici.
+greenlab:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('POSTGRES_HOST', 'localhost') }}"
+      port: "{{ env_var('POSTGRES_PORT', '5433') | int }}"
+      dbname: "{{ env_var('POSTGRES_DB', 'greenlab') }}"
+      user: "{{ env_var('DBT_DB_USER') }}"
+      password: "{{ env_var('DBT_DB_PASSWORD') }}"
+      schema: staging
+      threads: 4

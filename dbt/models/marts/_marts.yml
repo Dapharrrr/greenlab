@@ -1,0 +1,275 @@
+version: 2
+
+models:
+  - name: dim_weather_stations
+    description: >
+      Dimension des stations météo, tous réseaux confondus. Intègre les métadonnées
+      des stations amateurs Weather Underground (seed `wu_station_metadata`).
+    config:
+      contract: {enforced: true}
+    constraints:
+      - type: primary_key
+        columns: [station_key]
+      - type: unique
+        columns: [source_network, station_id]
+    columns:
+      - name: station_key
+        description: Clé de substitution (md5 réseau + identifiant station).
+        data_type: varchar(32)
+        constraints: [{type: not_null}]
+        data_tests: [unique, not_null]
+      - name: station_id
+        description: Identifiant de la station dans son réseau d'origine (ex. ILAMAD25).
+        data_type: varchar(20)
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: source_network
+        description: Réseau d'origine.
+        data_type: varchar(30)
+        constraints: [{type: not_null}]
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['weather_underground', 'infoclimat']
+      - name: station_name
+        data_type: varchar(100)
+        data_tests: [not_null]
+      - name: station_type
+        description: amateur (WU), semi-professionnelle (InfoClimat static) ou officielle (synop Météo-France).
+        data_type: varchar(20)
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['amateur', 'semi-professionnelle', 'officielle']
+      - name: latitude
+        data_type: numeric(8,5)
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range: {arguments: {min_value: -90, max_value: 90}}
+      - name: longitude
+        data_type: numeric(8,5)
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range: {arguments: {min_value: -180, max_value: 180}}
+      - name: elevation_m
+        data_type: numeric(6,1)
+      - name: city
+        data_type: varchar(100)
+      - name: state
+        data_type: varchar(50)
+      - name: country_code
+        description: Code pays ISO 3166-1 alpha-2.
+        data_type: char(2)
+      - name: timezone
+        description: Fuseau IANA, utilisé pour convertir l'heure locale des relevés en UTC.
+        data_type: varchar(50)
+        data_tests: [not_null]
+      - name: hardware
+        data_type: varchar(100)
+      - name: software
+        data_type: varchar(100)
+      - name: observation_interval_min
+        description: Pas de temps nominal des relevés (minutes) ; 5 pour WU.
+        data_type: smallint
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range: {arguments: {min_value: 1, max_value: 60}}
+      - name: network_station_type
+        description: Type de station dans son réseau (pws = station personnelle WU ; static / synop pour InfoClimat).
+        data_type: varchar(20)
+      - name: license
+        description: Licence des données (InfoClimat).
+        data_type: varchar(50)
+      - name: data_provider
+        description: Fournisseur des données.
+        data_type: varchar(100)
+      - name: license_url
+        data_type: varchar(255)
+      - name: metadata_url
+        description: Fiche descriptive de la station chez le fournisseur.
+        data_type: varchar(255)
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [source_network, station_id]
+
+  - name: dim_date
+    description: Dimension calendrier (1 ligne par jour de la période observée).
+    config:
+      contract: {enforced: true}
+    constraints:
+      - type: primary_key
+        columns: [date_key]
+    columns:
+      - name: date_key
+        description: Date au format AAAAMMJJ.
+        data_type: integer
+        constraints: [{type: not_null}]
+        data_tests: [unique, not_null]
+      - {name: date_day, data_type: date, constraints: [{type: not_null}, {type: unique}]}
+      - {name: year, data_type: smallint}
+      - {name: quarter, data_type: smallint}
+      - {name: month, data_type: smallint}
+      - {name: month_name, data_type: varchar(20)}
+      - {name: iso_week, data_type: smallint}
+      - {name: day_of_month, data_type: smallint}
+      - {name: iso_day_of_week, description: 1 = lundi … 7 = dimanche, data_type: smallint}
+      - {name: day_name, data_type: varchar(20)}
+      - {name: is_weekend, data_type: boolean}
+      - {name: season, description: Saison météorologique, data_type: varchar(10)}
+
+  - name: fct_weather_observations
+    description: >
+      Table de faits : 1 ligne par relevé (station × horodatage), toutes sources
+      confondues, en unités SI. Grain : station_key + observed_at_utc.
+    config:
+      contract: {enforced: true}
+    constraints:
+      - type: primary_key
+        columns: [observation_key]
+      - type: unique
+        columns: [station_key, observed_at_utc]
+    columns:
+      - name: observation_key
+        description: Clé de substitution (md5 réseau + station + horodatage UTC).
+        data_type: varchar(32)
+        constraints: [{type: not_null}]
+        data_tests: [unique, not_null]
+      - name: station_key
+        description: Clé étrangère vers dim_weather_stations.
+        data_type: varchar(32)
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_weather_stations')
+            to_columns: [station_key]
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_weather_stations')
+                field: station_key
+      - name: date_key
+        description: Clé étrangère vers dim_date (date locale du relevé).
+        data_type: integer
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('dim_date')
+            to_columns: [date_key]
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: observed_at_utc
+        description: Horodatage du relevé en UTC (référence pour croiser les sources).
+        data_type: timestamptz
+        constraints: [{type: not_null}]
+        data_tests: [not_null]
+      - name: observed_at_local
+        description: Horodatage local à la station, tel que publié par la source.
+        data_type: timestamp
+      - name: hour_local
+        data_type: smallint
+      - name: temperature_c
+        description: Température de l'air (°C).
+        data_type: numeric(5,2)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: -40, max_value: 50}}
+      - name: dew_point_c
+        description: Point de rosée (°C).
+        data_type: numeric(5,2)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: -50, max_value: 40}}
+      - name: humidity_pct
+        description: Humidité relative (%).
+        data_type: numeric(5,2)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 100}}
+      - name: wind_direction_compass
+        description: >
+          Direction du vent (rose des vents, 16 secteurs). NULL quand la station ne l'a pas
+          transmise : vent faible et variable le plus souvent (moy. ~2 km/h), pas uniquement vent nul.
+        data_type: varchar(5)
+      - name: wind_direction_deg
+        description: Direction du vent en degrés (0 = nord).
+        data_type: numeric(5,1)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 360}}
+      - name: wind_speed_kmh
+        description: Vitesse moyenne du vent (km/h).
+        data_type: numeric(6,2)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 200}}
+      - name: wind_gust_kmh
+        description: Rafale maximale (km/h).
+        data_type: numeric(6,2)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 250}}
+      - name: pressure_hpa
+        description: Pression atmosphérique (hPa).
+        data_type: numeric(6,2)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 900, max_value: 1080}}
+      - name: precip_rate_mm_h
+        description: "WU : intensité de précipitation (mm/h)."
+        data_type: numeric(6,2)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 300}}
+      - name: precip_accum_mm
+        description: "WU : cumul de précipitations depuis la remise à zéro quotidienne de la station (mm)."
+        data_type: numeric(6,2)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 300}}
+      - name: precip_1h_mm
+        description: "InfoClimat : précipitations sur l'heure écoulée (mm)."
+        data_type: numeric(6,2)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 150}}
+      - name: precip_3h_mm
+        description: "InfoClimat : précipitations sur les 3 dernières heures (mm)."
+        data_type: numeric(6,2)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 300}}
+      - name: uv_index
+        description: "WU : indice UV."
+        data_type: numeric(4,1)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 15}}
+      - name: solar_radiation_wm2
+        description: "WU : rayonnement solaire (W/m²)."
+        data_type: numeric(7,2)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 1400}}
+      - name: visibility_m
+        description: "InfoClimat (synop) : visibilité horizontale (m)."
+        data_type: integer
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 100000}}
+      - name: snow_depth_cm
+        description: "InfoClimat (synop) : hauteur de neige au sol (cm)."
+        data_type: numeric(5,1)
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 300}}
+      - name: cloud_cover_octas
+        description: "InfoClimat (synop) : nébulosité en octas (0 = ciel clair, 8 = couvert, 9 = ciel invisible)."
+        data_type: smallint
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 9}}
+      - name: weather_code_wmo
+        description: "InfoClimat (synop) : code OMM du temps présent (ww, 00 à 99 ; ex. 44 = brouillard)."
+        data_type: smallint
+        data_tests:
+          - dbt_utils.accepted_range: {arguments: {min_value: 0, max_value: 99}}
+      - name: source_network
+        data_type: varchar(30)
+        constraints: [{type: not_null}]
+      - name: source_file
+        description: Fichier source (traçabilité jusqu'à la donnée brute).
+        data_type: varchar(255)
+      - name: loaded_at
+        description: Date de chargement par Airbyte (mesure de fraîcheur).
+        data_type: timestamptz
+        constraints: [{type: not_null}]

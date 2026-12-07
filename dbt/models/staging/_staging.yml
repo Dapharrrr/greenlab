@@ -1,0 +1,52 @@
+version: 2
+
+models:
+  - name: stg_wu__observations
+    description: >
+      Relevés Weather Underground standardisés : 1 ligne par station et horodatage,
+      valeurs numériques converties en unités SI, horodatage local et UTC.
+      Les lignes vides des exports sont écartées et les doublons de chargement
+      (fichier rechargé) dédoublonnés en gardant l'extraction la plus récente.
+    columns:
+      - name: station_id
+        data_tests: [not_null]
+      - name: observed_at_utc
+        data_tests: [not_null]
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, observed_at_utc]
+
+  - name: stg_wu__stations
+    description: Métadonnées des stations amateurs WU (seed), typées et normalisées.
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+
+  - name: stg_infoclimat__observations
+    description: >
+      Relevés InfoClimat dépliés depuis le JSON (1 ligne par station et horodatage),
+      valeurs typées. Unités d'origine déjà SI (°C, hPa, km/h, mm, m). Horodatage
+      source en UTC, heure locale calculée (Europe/Paris). Direction du vent également
+      exprimée en rose des vents pour s'aligner sur WU.
+    columns:
+      - name: station_id
+        data_tests: [not_null]
+      - name: observed_at_utc
+        data_tests: [not_null]
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, observed_at_utc]
+
+  - name: stg_infoclimat__stations
+    description: Métadonnées des 4 stations InfoClimat (identifiant, nom, coordonnées, altitude, type, licence).
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+
+  - name: stg_infoclimat__parameters
+    description: Dictionnaire des paramètres InfoClimat (code, libellé, unité d'origine).
+    columns:
+      - name: parameter_code
+        data_tests: [unique, not_null]

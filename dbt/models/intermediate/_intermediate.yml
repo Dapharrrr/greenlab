@@ -1,0 +1,6 @@
+version: 2
+models:
+  - name: int_weather__observations_unioned
+    description: Relevés de tous les réseaux (WU, InfoClimat…) au même format et dans les mêmes unités.
+  - name: int_weather__stations_unioned
+    description: Toutes les stations, quel que soit le réseau, au même format.
