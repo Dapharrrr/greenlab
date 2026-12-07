@@ -1,0 +1,22 @@
+select
+    {{ dbt_utils.generate_surrogate_key(['source_network', 'station_id']) }}::varchar(32) as station_key,
+    station_id::varchar(20)        as station_id,
+    source_network::varchar(30)    as source_network,
+    station_name::varchar(100)     as station_name,
+    station_type::varchar(20)      as station_type,
+    latitude::numeric(8,5)         as latitude,
+    longitude::numeric(8,5)        as longitude,
+    elevation_m::numeric(6,1)      as elevation_m,
+    city::varchar(100)             as city,
+    state::varchar(50)             as state,
+    country_code::char(2)          as country_code,
+    timezone::varchar(50)          as timezone,
+    hardware::varchar(100)         as hardware,
+    software::varchar(100)         as software,
+    observation_interval_min::smallint as observation_interval_min,
+    network_station_type::varchar(20) as network_station_type,
+    license::varchar(50)           as license,
+    data_provider::varchar(100)    as data_provider,
+    license_url::varchar(255)      as license_url,
+    metadata_url::varchar(255)     as metadata_url
+from {{ ref('int_weather__stations_unioned') }}

@@ -1,0 +1,51 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Données brutes chargées par Airbyte, sans aucune transformation.
+    schema: raw
+    loaded_at_field: _airbyte_extracted_at
+    freshness:
+      warn_after: {count: 2, period: hour}
+      error_after: {count: 24, period: hour}
+    tables:
+      - name: wu_observations
+        # Fichiers WU publiés 1 fois par jour : alerte si rien de nouveau depuis plus d'un jour.
+        freshness:
+          warn_after: {count: 26, period: hour}
+          error_after: {count: 48, period: hour}
+        description: >
+          Relevés des stations amateurs Weather Underground (pas de 5 min), lus par le
+          connecteur Airbyte S3 depuis `weather_underground/<STATION_ID>/<AAAA-MM-JJ>.xlsx`.
+          Valeurs en texte avec unités US ("56.8 °F", "8.2 mph", "29.48 in").
+          L'heure est locale à la station ; la date et la station ne sont connues
+          que par le chemin du fichier (`_ab_source_file_url`).
+        columns:
+          - name: _airbyte_raw_id
+            description: Identifiant unique de l'enregistrement attribué par Airbyte.
+            data_tests: [unique, not_null]
+          - name: _ab_source_file_url
+            description: Chemin du fichier source dans le bucket (porte la station et la date).
+            data_tests: [not_null]
+          - name: Time
+            description: Heure locale du relevé (HH:MM:SS). NULL sur la ligne vide sous l'en-tête des exports.
+      - name: infoclimat_observations
+        description: >
+          Export JSON de l'API open data InfoClimat (fichier fourni par Enzo), chargé par
+          le connecteur Airbyte File en full refresh : 1 ligne = le document complet.
+          `stations` : métadonnées des 4 stations ; `metadata` : libellé et unité de
+          chaque paramètre ; `hourly` : objet {id_station: [relevés]} (+ clé technique
+          `_params`). Valeurs numériques en texte, horodatage `dh_utc` en UTC.
+        columns:
+          - name: _airbyte_raw_id
+            data_tests: [unique, not_null]
+          - name: hourly
+            data_tests: [not_null]
+          - name: stations
+            data_tests: [not_null]
+          - name: status
+            description: Statut de la réponse de l'API (attendu "OK").
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: ['OK']

@@ -1,0 +1,24 @@
+version: 2
+seeds:
+  - name: wu_station_metadata
+    description: >
+      Métadonnées des stations amateurs Weather Underground, fournies par Enzo
+      (fiches stations WU). Absentes des exports de relevés : elles sont donc
+      versionnées ici et alimentent `dim_weather_stations`.
+    config:
+      column_types:
+        station_id: varchar(20)
+        latitude: numeric(8,5)
+        longitude: numeric(8,5)
+        elevation_m: numeric(6,1)
+        state: varchar(50)
+    columns:
+      - name: station_id
+        description: Identifiant WU de la station (ex. ILAMAD25).
+        data_tests: [unique, not_null]
+      - name: elevation_m
+        description: Altitude indiquée sur la fiche WU (unité non précisée, supposée en mètres).
+      - name: timezone
+        description: Fuseau IANA de la station ; les heures des exports WU sont en heure locale.
+      - name: observation_interval_min
+        description: Pas de temps nominal des relevés (minutes), utilisé pour mesurer la complétude.

@@ -1,0 +1,34 @@
+name: greenlab
+version: "1.0.0"
+config-version: 2
+profile: greenlab
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  greenlab:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+      +grants:
+        select: ["ds_reader"]
+    reporting:
+      +schema: marts
+      +materialized: table
+      +grants:
+        select: ["ds_reader"]
+
+seeds:
+  greenlab:
+    +schema: staging
