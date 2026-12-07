@@ -1,0 +1,12 @@
+.env
+.venv/
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+logs/
+.DS_Store
+__pycache__/
+data/landing/
+
+# identifiant de télémétrie anonyme propre à chaque poste
+dbt/.user.yml
