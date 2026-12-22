@@ -1,27 +1,9 @@
-with source as (
-
-    select * from {{ source('raw', 'infoclimat_observations') }}
-
-),
-
+-- Dépliage du JSON, typage et dédoublonnage en une seule étape : "distinct on" garde une ligne
+-- par station et horodatage, celle de l'extraction la plus récente (cf. order by).
 -- hourly = {"07015": [ {...}, ... ], "00052": [...], "_params": [...]}
-records as (
+with readings as (
 
-    select
-        src._airbyte_raw_id         as airbyte_raw_id,
-        src._airbyte_extracted_at   as loaded_at,
-        rec.value                   as r
-    from source src
-    cross join lateral jsonb_each(src.hourly)              as stn(station_key, readings)
-    cross join lateral jsonb_array_elements(stn.readings)  as rec(value)
-    where stn.station_key not like '\_%'          -- ignore la clé technique _params
-      and jsonb_typeof(rec.value) = 'object'
-
-),
-
-typed as (
-
-    select
+    select distinct on (station_id, observed_at_utc)
         r->>'id_station'                                        as station_id,
         ((r->>'dh_utc')::timestamp at time zone 'UTC')          as observed_at_utc,
         {{ json_num("r->>'temperature'") }}                     as temperature_c,
@@ -37,21 +19,14 @@ typed as (
         {{ json_num("r->>'neige_au_sol'") }}                    as snow_depth_cm,
         {{ json_num("r->>'nebulosite'") }}                      as cloud_cover_octas,
         {{ json_num("r->>'temps_omm'") }}                       as weather_code_wmo,
-        airbyte_raw_id,
-        loaded_at
-    from records
-
-),
-
-deduplicated as (
-
-    select
-        *,
-        row_number() over (
-            partition by station_id, observed_at_utc
-            order by loaded_at desc, airbyte_raw_id
-        ) as row_num
-    from typed
+        src._airbyte_raw_id                                     as airbyte_raw_id,
+        src._airbyte_extracted_at                               as loaded_at
+    from {{ source('raw', 'infoclimat_observations') }} src
+    cross join lateral jsonb_each(src.hourly)              as stn(station_key, records)
+    cross join lateral jsonb_array_elements(stn.records)   as rec(r)
+    where stn.station_key not like '\_%'          -- ignore la clé technique _params
+      and jsonb_typeof(r) = 'object'
+    order by station_id, observed_at_utc, loaded_at desc, airbyte_raw_id
 
 )
 
@@ -77,5 +52,4 @@ select
     'infoclimat:' || airbyte_raw_id                        as source_file,
     airbyte_raw_id,
     loaded_at
-from deduplicated
-where row_num = 1
+from readings

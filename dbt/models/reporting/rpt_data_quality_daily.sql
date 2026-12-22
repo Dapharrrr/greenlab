@@ -20,6 +20,7 @@ daily as (
         station_name,
         source_network,
         date_key,
+        date_day,
         max(observation_interval_min)                              as interval_min,
         count(*)                                                   as nb_observations,
         min(observed_at_local)                                     as first_observation_local,
@@ -31,23 +32,16 @@ daily as (
         count(*) filter (where wind_speed_kmh is null)             as nb_missing_wind_speed,
         count(*) filter (where wind_direction_compass is null)     as nb_missing_wind_direction,
         count(*) filter (where precip_rate_mm_h is null)           as nb_missing_precipitation,
-        max(loaded_at)                                             as last_loaded_at
+        max(loaded_at)                                             as last_loaded_at,
+        -- Fenêtre où des relevés sont attendus : la journée, bornée par le début et la fin
+        -- de la série de la station (fichier commencé en cours de journée, export partiel…).
+        greatest(date_day::timestamp,
+                 min(min(observed_at_local)) over (partition by station_key)) as window_start,
+        least(date_day::timestamp + interval '1 day' - interval '1 second',
+              max(max(observed_at_local)) over (partition by station_key))    as window_end
     from obs
-    group by 1, 2, 3, 4, 5
-),
-
-bounded as (
-    -- Fenêtre où des relevés sont attendus : la journée, bornée par le début et la fin
-    -- de la série de la station (fichier commencé en cours de journée, export partiel…).
-    select
-        d.*,
-        dd.date_day,
-        greatest(dd.date_day::timestamp, min(d.first_observation_local) over w) as window_start,
-        least(dd.date_day::timestamp + interval '1 day' - interval '1 second',
-              max(d.last_observation_local) over w)                               as window_end
-    from daily d
-    join {{ ref('dim_date') }} dd using (date_key)
-    window w as (partition by d.station_key)
+    join {{ ref('dim_date') }} using (date_key)
+    group by 1, 2, 3, 4, 5, 6
 )
 
 select
@@ -59,7 +53,7 @@ select
     nb_missing_temperature, nb_missing_humidity, nb_missing_pressure,
     nb_missing_wind_speed, nb_missing_wind_direction, nb_missing_precipitation,
     last_loaded_at
-from bounded
+from daily
 cross join lateral (
     select (floor(extract(epoch from (window_end - window_start)) / 60 / interval_min) + 1)::integer
            as nb_expected
