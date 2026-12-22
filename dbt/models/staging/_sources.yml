@@ -4,10 +4,11 @@ sources:
   - name: raw
     description: Données brutes chargées par Airbyte, sans aucune transformation.
     schema: raw
-    loaded_at_field: _airbyte_extracted_at
-    freshness:
-      warn_after: {count: 2, period: hour}
-      error_after: {count: 24, period: hour}
+    config:
+      loaded_at_field: _airbyte_extracted_at
+      freshness:
+        warn_after: {count: 2, period: hour}
+        error_after: {count: 24, period: hour}
     tables:
       - name: wu_iichte19
         description: >
