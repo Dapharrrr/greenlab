@@ -20,7 +20,7 @@ On distingue trois niveaux de service :
 Plus on monte, moins on a d'exploitation à faire, au prix d'un peu moins de contrôle.
 
 **Le stockage dans le cloud** prend trois formes :
-- **objet** (Amazon **S3**) : fichiers adressés par une clé, durabilité très élevée, coût faible. C'est notre zone d'atterrissage des fichiers sources ;
+- **objet** (Amazon **S3**) : fichiers adressés par une clé, durabilité très élevée, coût faible. Sur AWS, ce serait notre zone d'atterrissage des fichiers sources ;
 - **bloc** (Amazon EBS) : disques attachés à un serveur. RDS l'utilise sous le capot ;
 - **fichier** (Amazon EFS) : système de fichiers partagé entre plusieurs serveurs.
 
@@ -30,7 +30,7 @@ Plus on monte, moins on a d'exploitation à faire, au prix d'un peu moins de con
 
 | Rôle | En local (TP) | Sur AWS (GreenLab) |
 |---|---|---|
-| Zone d'atterrissage des fichiers sources | SeaweedFS (S3 local, port 8333) | **Amazon S3** |
+| Zone d'atterrissage des fichiers sources | aucune : Airbyte lit les fichiers directement en HTTPS | **Amazon S3** |
 | Ingestion | Airbyte via `abctl` (Kubernetes kind dans Docker) | **Airbyte sur EC2** (`abctl`) ou sur **EKS** (chart Helm) |
 | Base analytique | PostgreSQL 16 dans Docker | **Amazon RDS for PostgreSQL** |
 | Transformations | conteneur `greenlab-dbt-scheduler` (cron H+20, même image dbt) | **Tâche ECS Fargate planifiée** (image dbt stockée dans **ECR**, déclenchée par **EventBridge Scheduler**) |

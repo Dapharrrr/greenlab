@@ -35,7 +35,7 @@ def airbyte_jobs():
     conns = api("GET", f"/api/public/v1/connections?workspaceIds={wid}")["data"]
     jobs = []
     for c in conns:
-        for j in api("GET", f"/api/public/v1/jobs?connectionId={c['connectionId']}&limit=20")["data"]:
+        for j in api("GET", f"/api/public/v1/jobs?connectionId={c['connectionId']}&limit=20&orderBy=createdAt%7CDESC")["data"]:
             jobs.append({"connection": c["name"], **j})
     return jobs
 
@@ -89,7 +89,7 @@ def main():
         "",
         "| Étape | Mesure |",
         "|---|---|",
-        f"| Synchronisations Airbyte réussies | {len(ok)} / {len(syncs)} |",
+        f"| Synchronisations Airbyte réussies (20 dernières par connexion) | {len(ok)} / {len(syncs)} |",
     ]
     if durations:
         med = sorted(durations)[len(durations) // 2]

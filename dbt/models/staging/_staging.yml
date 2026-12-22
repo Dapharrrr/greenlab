@@ -5,8 +5,8 @@ models:
     description: >
       Relevés Weather Underground standardisés : 1 ligne par station et horodatage,
       valeurs numériques converties en unités SI, horodatage local et UTC.
-      Les lignes vides des exports sont écartées et les doublons de chargement
-      (fichier rechargé) dédoublonnés en gardant l'extraction la plus récente.
+      Dépliés depuis le JSON (1 table RAW par station, 1 colonne par jour) et dédoublonnés
+      en gardant l'extraction la plus récente.
     columns:
       - name: station_id
         data_tests: [not_null]

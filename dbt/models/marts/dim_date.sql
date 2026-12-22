@@ -1,11 +1,9 @@
 {#- Calendrier couvrant toute la période observée (bornes calculées sur les données). -#}
-with bounds as (
-    select min(observed_at_local)::date as d_min, max(observed_at_local)::date as d_max
+with days as (
+    select generate_series(
+        min(observed_at_local)::date, max(observed_at_local)::date, interval '1 day'
+    )::date as date_day
     from {{ ref('int_weather__observations_unioned') }}
-),
-
-days as (
-    select generate_series(d_min, d_max, interval '1 day')::date as date_day from bounds
 )
 
 select

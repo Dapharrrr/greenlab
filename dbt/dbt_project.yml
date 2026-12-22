@@ -14,7 +14,9 @@ models:
   greenlab:
     staging:
       +schema: staging
-      +materialized: view
+      # Tables et non vues : une vue sur raw empêche Airbyte de recréer la table brute
+      # (full refresh overwrite -> "cannot drop table ... other objects depend on it").
+      +materialized: table
     intermediate:
       +schema: intermediate
       +materialized: view

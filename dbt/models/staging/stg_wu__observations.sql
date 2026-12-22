@@ -1,48 +1,53 @@
-with source as (
+{#- 1 table RAW par station (1 fichier JSON chacune) : identifiant WU -> table. -#}
+{%- set stations = {'IICHTE19': 'wu_iichte19', 'ILAMAD25': 'wu_ilamad25'} -%}
 
-    select * from {{ source('raw', 'wu_observations') }}
+-- 1 colonne par jour dans RAW ("_011024" = 01/10/2024) : c'est la seule information de date.
+-- to_jsonb + jsonb_each prend toutes les colonnes de jour, y compris celles ajoutées plus tard.
+with days as (
 
+    {% for station_id, table in stations.items() -%}
+    select
+        '{{ station_id }}'::varchar     as station_id,
+        ltrim(col.name, '_')            as day_code,
+        col.readings,
+        src._airbyte_raw_id             as airbyte_raw_id,
+        src._airbyte_extracted_at       as loaded_at
+    from {{ source('raw', table) }} src
+    cross join lateral jsonb_each(to_jsonb(src)) as col(name, readings)
+    where col.name ~ '^_?[0-9]{6}$'
+      and jsonb_typeof(col.readings) = 'array'
+    {% if not loop.last %}union all{% endif %}
+    {% endfor %}
 ),
 
+-- Typage et dédoublonnage en une seule étape : "distinct on" garde une ligne par station et
+-- horodatage, celle de l'extraction la plus récente (cf. order by).
 parsed as (
 
-    select
-        -- weather_underground/ILAMAD25/2024-10-01.xlsx -> station + date
-        split_part(_ab_source_file_url, '/', 2)                                as station_id,
-        to_date(split_part(split_part(_ab_source_file_url, '/', 3), '.', 1), 'YYYY-MM-DD')
-                                                                               as observation_date,
-        "Time"::time                                                           as observation_time_local,
+    select distinct on (station_id, observation_date, observation_time_local)
+        station_id,
+        to_date(day_code, 'DDMMYY')                               as observation_date,
+        (r->>'Time')::time                                        as observation_time_local,
 
-        {{ parse_measure('"Temperature"') }}                                   as temperature_f,
-        {{ parse_measure('"Dew_Point"') }}                                     as dew_point_f,
-        {{ parse_measure('"Humidity"') }}                                      as humidity_pct,
-        nullif(trim("Wind"), '')                                               as wind_direction,
-        {{ parse_measure('"Speed"') }}                                         as wind_speed_mph,
-        {{ parse_measure('"Gust"') }}                                          as wind_gust_mph,
-        {{ parse_measure('"Pressure"') }}                                      as pressure_inhg,
-        {{ parse_measure('"Precip__Rate_"') }}                                 as precip_rate_in_h,
-        {{ parse_measure('"Precip__Accum_"') }}                                as precip_accum_in,
-        "UV"::numeric                                                          as uv_index,
-        {{ parse_measure('"Solar"') }}                                         as solar_radiation_wm2,
+        {{ parse_measure("r->>'Temperature'") }}                  as temperature_f,
+        {{ parse_measure("r->>'Dew Point'") }}                    as dew_point_f,
+        {{ parse_measure("r->>'Humidity'") }}                     as humidity_pct,
+        nullif(trim(r->>'Wind'), '')                              as wind_direction,
+        {{ parse_measure("r->>'Speed'") }}                        as wind_speed_mph,
+        {{ parse_measure("r->>'Gust'") }}                         as wind_gust_mph,
+        {{ parse_measure("r->>'Pressure'") }}                     as pressure_inhg,
+        {{ parse_measure("r->>'Precip. Rate.'") }}                as precip_rate_in_h,
+        {{ parse_measure("r->>'Precip. Accum.'") }}               as precip_accum_in,
+        (r->>'UV')::numeric                                       as uv_index,
+        {{ parse_measure("r->>'Solar'") }}                        as solar_radiation_wm2,
 
-        _ab_source_file_url                                                    as source_file,
-        _airbyte_raw_id                                                        as airbyte_raw_id,
-        _airbyte_extracted_at                                                  as loaded_at
-
-    from source
-    where "Time" is not null  -- ligne vide sous l'en-tête de chaque export
-
-),
-
-deduplicated as (
-
-    select
-        *,
-        row_number() over (
-            partition by station_id, observation_date, observation_time_local
-            order by loaded_at desc, airbyte_raw_id
-        ) as row_num
-    from parsed
+        'weather_underground:' || station_id || ':' || day_code   as source_file,
+        airbyte_raw_id,
+        loaded_at
+    from days
+    cross join lateral jsonb_array_elements(readings) as rec(r)
+    where r->>'Time' is not null
+    order by station_id, observation_date, observation_time_local, loaded_at desc, airbyte_raw_id
 
 )
 
@@ -70,6 +75,5 @@ select
     d.airbyte_raw_id,
     d.loaded_at
 
-from deduplicated d
+from parsed d
 join {{ ref('wu_station_metadata') }} s using (station_id)
-where d.row_num = 1

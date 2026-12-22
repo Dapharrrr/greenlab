@@ -14,7 +14,7 @@ Pipeline ELT : sources météo (InfoClimat, Weather Underground) → **Airbyte**
 | Init BDD | `docker/postgres/init/01_roles_schemas.sh` | rôles + schémas créés au 1er démarrage |
 | dbt | dbt-core 1.12 + dbt-postgres 1.11, Python 3.12 (venv `uv` dans `.venv/`) | projet dans `dbt/`, lancé via `scripts/dbt.sh` |
 | Airbyte | `abctl` v0.30.4 (méthode officielle), chart Helm 2.6.0, `--low-resource-mode` | interface sur http://localhost:8000 |
-| Stockage S3 local | SeaweedFS (`greenlab-s3`, port 8333) | zone d'atterrissage des fichiers sources, équivalent local d'Amazon S3 |
+| Stockage S3 local (**supprimé le 2026-12-22**) | SeaweedFS (`greenlab-s3`, port 8333) | zone d'atterrissage des fichiers sources, équivalent local d'Amazon S3 |
 | Versionnement | git, `.env` exclu | secrets uniquement dans `.env` (modèle : `.env.example`) |
 
 ### Schémas et comptes (moindre privilège)
@@ -63,6 +63,8 @@ Particularités des exports WU :
 - **la date n'existe que dans le nom de l'onglet** (`011024` = 01/10/2024) : les lignes ne portent que l'heure locale ;
 - une ligne vide sous l'en-tête de chaque onglet.
 
+> **Remplacé le 2026-12-22** : WU ne passe plus par S3 (cf. « Simplification » en fin de journal). Les sections ci-dessous décrivent le premier choix.
+
 ### Problème : le connecteur « File » perd la date
 
 Le connecteur Airbyte *File* lit bien tous les onglets d'un `.xlsx`, mais les fusionne dans un seul flux **sans conserver le nom de l'onglet** (vérifié dans le code du connecteur : `reader_options.sheet_name` est ignoré pour les .xlsx). On perdrait la date, ce qui est contraire à « conserver toutes les informations ».
@@ -94,7 +96,7 @@ Pour créer ou mettre à jour la configuration, et lancer une synchronisation :
 
 ### Ajout d'InfoClimat (2026-12-03, après-midi)
 
-Le lien vers le fichier figurait dans la nouvelle version du PDF du sujet (`docs/sujet/`).
+Le lien vers le fichier figurait dans la nouvelle version du PDF du sujet (non publié dans le dépôt).
 
 | Élément | Valeur |
 |---|---|
@@ -128,8 +130,8 @@ Contenu : 4 stations, dont 3 « static » InfoClimat au pas de **10 min** (Armen
 ### Organisation en couches
 
 ```
-raw (Airbyte)               staging (vues)                     intermediate (vues)                    marts (tables)
-wu_observations        ──►  stg_wu__observations         ─┐
+raw (Airbyte)               staging (tables)                   intermediate (vues)                    marts (tables)
+wu_iichte19, wu_ilamad25 ►  stg_wu__observations         ─┐
 infoclimat_observations──►  stg_infoclimat__observations ─┴─►  int_weather__observations_unioned ──►  fct_weather_observations
 seed wu_station_metadata►   stg_wu__stations             ─┐                                         dim_date
 infoclimat_observations──►  stg_infoclimat__stations     ─┴─►  int_weather__stations_unioned     ──►  dim_weather_stations
@@ -276,7 +278,35 @@ Tout tourne **sans intervention manuelle** :
 
 ---
 
+## Simplification et correction (2026-12-22)
+
+### Weather Underground sans S3
+
+| | Avant | Maintenant |
+|---|---|---|
+| Fichiers | .xlsx découpés par jour, déposés sur un S3 local | JSON d'origine, lus tels quels en HTTPS (dépôt GitHub public, commit figé) |
+| Connecteur | S3, incrémental – append | **File**, full refresh – overwrite (comme InfoClimat) |
+| RAW | `wu_observations` | `wu_iichte19`, `wu_ilamad25` : 1 ligne par fichier, 1 colonne JSONB par jour |
+
+**Pourquoi** : le S3 servait à ne pas perdre la date (nom d'onglet ignoré par le connecteur File sur les .xlsx). Les JSON contiennent les mêmes relevés et portent la date dans leurs clés (`011024`) : le S3, son conteneur, l'ancienne table `raw.wu_observations` et le script de découpage ont donc été supprimés. Contrepartie : tout le fichier est relu à chaque synchro (négligeable à ce volume).
+
+### Synchronisation InfoClimat en échec
+
+- **Symptôme** : échecs répétés, puis connexion désactivée (dernier essai le 10/12).
+- **Cause** : en mode *overwrite*, Airbyte recrée la table RAW ; PostgreSQL refusait car les **vues** staging de dbt en dépendaient (`cannot drop table … other objects depend on it`).
+- **Correction** : la couche staging est matérialisée en **tables** (`dbt_project.yml`). Connexion réactivée ; synchro par-dessus les tables existantes vérifiée sur les 3 sources.
+
+### Regroupement SQL
+
+CTE superflues fusionnées dans les 2 modèles staging d'observations, `dim_date` et `rpt_data_quality_daily` (`distinct on` au lieu de `row_number()`). Les couches ne changent pas.
+
+### Vérifications
+
+Hors colonnes de traçabilité (fichier source, identifiant et date de chargement), contenu identique avant / après : 3 807 relevés WU, 1 143 InfoClimat, 4 950 au total. `dbt build` : 82 / 82 OK. Fraîcheur : 3 / 3 OK.
+
+---
+
 ## Reste à faire
 
 - [ ] Étape 6 : présentation (captures Airbyte et lineage dbt, schéma en étoile, logigramme, architecture, reporting qualité et délais), démo de 3 min.
-- Note : la nouvelle version du sujet (`docs/sujet/TP1_Projet_GreenLab.pdf`) ne demande plus de capture AWS ; l'étape 5 reste une recherche documentaire (`docs/etape5_aws.md`).
+- Note : la nouvelle version du sujet ne demande plus de capture AWS ; l'étape 5 reste une recherche documentaire (`docs/etape5_aws.md`).

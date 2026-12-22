@@ -2,7 +2,7 @@
 
 Crée (ou met à jour) :
   - la destination PostgreSQL  -> schéma `raw`
-  - les sources (S3 Weather Underground, InfoClimat si disponible)
+  - les sources File (Weather Underground x2, InfoClimat), lues en HTTPS
   - les connexions source -> destination, avec leur planification
 
 Usage : .venv/bin/python scripts/airbyte_setup.py [--sync]
@@ -16,11 +16,16 @@ ENV = load_env()
 # Depuis les pods Airbyte (cluster kind dans Docker), l'hôte est joignable ainsi :
 HOST = "host.docker.internal"
 
-S3_SOURCE_DEF = "69589781-7828-43c5-9f63-8925b1c1ccc2"   # S3 4.x
 FILE_SOURCE_DEF = "778daa7c-feaf-4db6-96f3-70fd645acc77" # File (CSV, JSON, Excel…) 0.6.x
 INFOCLIMAT_URL = (
     "https://s3.eu-west-1.amazonaws.com/course.oc-static.com/projects/"
     "922_Data+Engineer/922_P8/Data_Source1_011024-071024.json"
+)
+# Exports JSON Weather Underground : lus depuis le dépôt GitHub public, à un commit figé
+# (le lien ne dépend ni d'une branche ni d'un merge).
+WU_URL = (
+    "https://raw.githubusercontent.com/Dapharrrr/greenlab/"
+    "ae2aa111b7a6bb6d5fe75a72bf22b319ef44e935/data/sources/json/"
 )
 PG_DEST_DEF = "25c5221d-dce2-4163-ade9-739ef790f503"     # Postgres 3.x
 
@@ -40,50 +45,38 @@ DESTINATION = {
     },
 }
 
-SOURCES = {
-    "S3 - Weather Underground": {
-        "definitionId": S3_SOURCE_DEF,
-        "configuration": {
-            "bucket": ENV["S3_BUCKET"],
-            "endpoint": f"http://{HOST}:8333",
-            "region_name": "us-east-1",
-            "credentials": {
-                "auth_type": "iam_user",
-                "aws_access_key_id": ENV["S3_ACCESS_KEY"],
-                "aws_secret_access_key": ENV["S3_SECRET_KEY"],
-            },
-            "delivery_method": {"delivery_type": "use_records_transfer"},
-            "streams": [{
-                "name": "wu_observations",
-                "globs": ["weather_underground/*/*.xlsx"],
-                "format": {"filetype": "excel"},
-                "validation_policy": "Emit Record",
-                "days_to_sync_if_history_is_full": 3,
-            }],
-        },
-    },
-    # Export JSON de l'API open data InfoClimat (4 stations), lu tel quel depuis son URL
-    # publique : le document entier (stations, metadata, hourly) devient 1 enregistrement.
-    "InfoClimat - Open Data (JSON)": {
+
+def json_file_source(stream: str, url: str) -> dict:
+    """Source File : le document JSON entier devient 1 enregistrement, 1 colonne par clé."""
+    return {
         "definitionId": FILE_SOURCE_DEF,
         "configuration": {
-            "dataset_name": "infoclimat_observations",
+            "dataset_name": stream,
             "format": "json",
-            "url": INFOCLIMAT_URL,
+            "url": url,
             "provider": {"storage": "HTTPS", "user_agent": False},
         },
-    },
+    }
+
+
+SOURCES = {
+    # Weather Underground : 1 fichier par station, 1 clé par jour ("011024" = 01/10/2024).
+    "WU - Ichtegem (JSON)": json_file_source("wu_iichte19", WU_URL + "wu_ichtegem_be.json"),
+    "WU - La Madeleine (JSON)": json_file_source("wu_ilamad25", WU_URL + "wu_la_madeleine_fr.json"),
+    # Export JSON de l'API open data InfoClimat (4 stations), lu tel quel depuis son URL
+    # publique : le document entier (stations, metadata, hourly) devient 1 enregistrement.
+    "InfoClimat - Open Data (JSON)": json_file_source("infoclimat_observations", INFOCLIMAT_URL),
 }
 
 # Quartz cron, fuseau Europe/Paris : toutes les heures à H+05.
 SCHEDULE = {"scheduleType": "cron", "cronExpression": "0 5 * * * ?"}
 
 # connexion -> (source, flux, mode de synchro)
-#  - WU : incrémental (seuls les nouveaux fichiers journaliers sont lus)
-#  - InfoClimat : le connecteur File ne gère que le full refresh ; "overwrite" évite
-#    d'empiler une copie complète du fichier à chaque synchro.
+# Le connecteur File ne gère que le full refresh ; "overwrite" évite d'empiler une copie
+# complète du fichier à chaque synchro.
 CONNECTIONS = {
-    "WU (S3) -> PostgreSQL raw": ("S3 - Weather Underground", ["wu_observations"], "incremental_append"),
+    "WU Ichtegem (HTTPS) -> PostgreSQL raw": ("WU - Ichtegem (JSON)", ["wu_iichte19"], "full_refresh_overwrite"),
+    "WU La Madeleine (HTTPS) -> PostgreSQL raw": ("WU - La Madeleine (JSON)", ["wu_ilamad25"], "full_refresh_overwrite"),
     "InfoClimat (HTTPS) -> PostgreSQL raw": ("InfoClimat - Open Data (JSON)", ["infoclimat_observations"], "full_refresh_overwrite"),
 }
 
@@ -139,6 +132,7 @@ def main():
             "sourceId": source_ids[source_name],
             "destinationId": dest_id,
             "schedule": SCHEDULE,
+            "status": "active",   # réactive une connexion qu'Airbyte a coupée après trop d'échecs
             "namespaceDefinition": "destination",
             "nonBreakingSchemaUpdatesBehavior": "propagate_columns",
             "configurations": {"streams": [
