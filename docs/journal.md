@@ -174,6 +174,28 @@ Typologie des stations (`station_type`) : `amateur` (WU), `semi-professionnelle`
 - L'**altitude** des fiches WU (23, 15) n'a pas d'unité : elle est supposée en mètres, ce qui est cohérent avec la topographie locale.
 - Les **heures WU sont locales** (CEST en octobre 2024) : conversion en UTC pour pouvoir croiser les sources.
 
+### Lire les modèles SQL : le Jinja (ajouté le 2026-12-22)
+
+Les fichiers `.sql` du projet contiennent du **SQL et du Jinja**, le langage de modèles de dbt. dbt exécute ce qui est entre `{% %}` ou `{{ }}` et génère du SQL classique, envoyé ensuite à PostgreSQL. Un éditeur configuré pour du SQL pur peut donc souligner ces parties à tort.
+
+| Écriture | Rôle |
+|---|---|
+| `{{ ref('modele') }}` | désigne un autre modèle : dbt en déduit l'ordre d'exécution et le lineage |
+| `{{ source('raw', 'table') }}` | désigne une table brute déclarée dans `_sources.yml` |
+| `{% set x = [...] %}` | crée une variable (liste de tables, de colonnes…) |
+| `{% for x in liste %}` | répète un bloc de SQL |
+| `{{ fahrenheit_to_celsius('col') }}` | appelle une macro du projet (`dbt/macros/`) |
+
+Exemple : `int_weather__stations_unioned` déclare ses 2 tables et ses 19 colonnes, puis boucle sur les tables. SQL généré (abrégé) :
+
+```sql
+select station_id, source_network, station_name, … from "greenlab"."staging"."stg_wu__stations"
+union all
+select station_id, source_network, station_name, … from "greenlab"."staging"."stg_infoclimat__stations"
+```
+
+**Pourquoi une boucle** : `union all` associe les colonnes par position. Avec une seule liste, l'ordre est forcément le même des deux côtés. Le SQL généré de chaque modèle est consultable dans `dbt/target/compiled/`.
+
 ---
 
 ## Étape 3 – Optimisation et sécurisation du schéma (2026-12-03)
