@@ -9,26 +9,28 @@ sources:
       warn_after: {count: 2, period: hour}
       error_after: {count: 24, period: hour}
     tables:
-      - name: wu_observations
-        # Fichiers WU publiés 1 fois par jour : alerte si rien de nouveau depuis plus d'un jour.
-        freshness:
-          warn_after: {count: 26, period: hour}
-          error_after: {count: 48, period: hour}
+      - name: wu_iichte19
         description: >
-          Relevés des stations amateurs Weather Underground (pas de 5 min), lus par le
-          connecteur Airbyte S3 depuis `weather_underground/<STATION_ID>/<AAAA-MM-JJ>.xlsx`.
-          Valeurs en texte avec unités US ("56.8 °F", "8.2 mph", "29.48 in").
-          L'heure est locale à la station ; la date et la station ne sont connues
-          que par le chemin du fichier (`_ab_source_file_url`).
+          Relevés de la station amateur Weather Underground IICHTE19 (Ichtegem) (pas de 5 min), chargés par
+          le connecteur Airbyte File en full refresh : 1 ligne = le document JSON complet,
+          1 colonne par jour (`_011024` = 01/10/2024) contenant la liste des relevés.
+          Valeurs en texte avec unités US ("56.8 °F", "8.2 mph", "29.48 in"), heure locale.
+          La date n'est connue que par le nom de la colonne.
         columns:
           - name: _airbyte_raw_id
             description: Identifiant unique de l'enregistrement attribué par Airbyte.
             data_tests: [unique, not_null]
-          - name: _ab_source_file_url
-            description: Chemin du fichier source dans le bucket (porte la station et la date).
-            data_tests: [not_null]
-          - name: Time
-            description: Heure locale du relevé (HH:MM:SS). NULL sur la ligne vide sous l'en-tête des exports.
+      - name: wu_ilamad25
+        description: >
+          Relevés de la station amateur Weather Underground ILAMAD25 (La Madeleine) (pas de 5 min), chargés par
+          le connecteur Airbyte File en full refresh : 1 ligne = le document JSON complet,
+          1 colonne par jour (`_011024` = 01/10/2024) contenant la liste des relevés.
+          Valeurs en texte avec unités US ("56.8 °F", "8.2 mph", "29.48 in"), heure locale.
+          La date n'est connue que par le nom de la colonne.
+        columns:
+          - name: _airbyte_raw_id
+            description: Identifiant unique de l'enregistrement attribué par Airbyte.
+            data_tests: [unique, not_null]
       - name: infoclimat_observations
         description: >
           Export JSON de l'API open data InfoClimat (fichier fourni par Enzo), chargé par
