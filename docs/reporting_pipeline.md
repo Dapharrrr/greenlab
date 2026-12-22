@@ -1,14 +1,14 @@
 # Reporting pipeline – accessibilité et qualité des données
 
-_Généré le 2026-12-03 16:31 par `scripts/report_pipeline.py`._
+_Généré le 2026-12-22 15:06 par `scripts/report_pipeline.py`._
 
 ## 1. Temps d'accessibilité
 
 | Étape | Mesure |
 |---|---|
-| Synchronisations Airbyte réussies | 9 / 9 |
-| Durée d'une synchro Airbyte (min / médiane / max) | 32 s / 34 s / 692 s |
-| Durée du `dbt build` (modèles + tests) | 0.3 s |
+| Synchronisations Airbyte réussies (20 dernières par connexion) | 8 / 26 |
+| Durée d'une synchro Airbyte (min / médiane / max) | 31 s / 34 s / 49 s |
+| Durée du `dbt build` (modèles + tests) | 0.9 s |
 | Fréquence de synchro | toutes les heures (H+05) |
 | Planification dbt | toutes les heures (H+20), conteneur `greenlab-dbt-scheduler` |
 | **Délai max dépôt du fichier → donnée exploitable dans `marts`** | **< 1 h 20** (attente de la synchro H+05, puis dbt à H+20) |
@@ -17,15 +17,32 @@ _Généré le 2026-12-03 16:31 par `scripts/report_pipeline.py`._
 
 | Job | Connexion | Début (UTC) | Statut | Durée | Lignes |
 |---|---|---|---|---|---|
-| 1 | WU (S3) -> PostgreSQL raw | 2026-12-03 09:45 | succeeded | 43 s | 3821 |
-| 2 | WU (S3) -> PostgreSQL raw | 2026-12-03 10:05 | succeeded | 32 s | 0 |
-| 3 | WU (S3) -> PostgreSQL raw | 2026-12-03 11:05 | succeeded | 34 s | 0 |
-| 4 | WU (S3) -> PostgreSQL raw | 2026-12-03 12:11 | succeeded | 692 s | 0 |
-| 5 | WU (S3) -> PostgreSQL raw | 2026-12-03 13:05 | succeeded | 33 s | 0 |
-| 6 | WU (S3) -> PostgreSQL raw | 2026-12-03 14:05 | succeeded | 35 s | 0 |
-| 7 | WU (S3) -> PostgreSQL raw | 2026-12-03 15:05 | succeeded | 33 s | 0 |
-| 8 | WU (S3) -> PostgreSQL raw | 2026-12-03 15:26 | succeeded | 34 s | 0 |
-| 9 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-03 15:27 | succeeded | 47 s | 1 |
+| 179 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-09 13:05 | failed | 42 s | 1 |
+| 180 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-09 14:05 | failed | 39 s | 1 |
+| 183 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-09 15:05 | failed | 40 s | 1 |
+| 184 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-09 16:05 | failed | 42 s | 1 |
+| 187 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-09 17:05 | failed | 42 s | 1 |
+| 189 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-09 18:05 | failed | 40 s | 1 |
+| 190 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-09 19:05 | failed | 40 s | 1 |
+| 193 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-09 20:05 | failed | 40 s | 1 |
+| 194 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-10 01:51 | failed | 19389 s | 1 |
+| 198 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-10 08:05 | failed | 40 s | 1 |
+| 199 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-10 09:05 | failed | 41 s | 1 |
+| 201 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-10 10:05 | failed | 39 s | 1 |
+| 203 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-10 11:05 | failed | 41 s | 1 |
+| 206 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-10 12:05 | failed | 39 s | 1 |
+| 208 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-10 13:05 | failed | 42 s | 1 |
+| 210 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-10 14:05 | failed | 40 s | 1 |
+| 211 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-10 15:05 | failed | 40 s | 1 |
+| 214 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-10 16:05 | failed | 41 s | 1 |
+| 390 | WU La Madeleine (HTTPS) -> PostgreSQL raw | 2026-12-22 13:53 | succeeded | 49 s | 1 |
+| 389 | WU Ichtegem (HTTPS) -> PostgreSQL raw | 2026-12-22 13:53 | succeeded | 49 s | 1 |
+| 391 | WU Ichtegem (HTTPS) -> PostgreSQL raw | 2026-12-22 13:55 | succeeded | 32 s | 1 |
+| 393 | WU La Madeleine (HTTPS) -> PostgreSQL raw | 2026-12-22 13:55 | succeeded | 31 s | 1 |
+| 392 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-22 13:55 | succeeded | 47 s | 1 |
+| 397 | InfoClimat (HTTPS) -> PostgreSQL raw | 2026-12-22 14:05 | succeeded | 34 s | 1 |
+| 395 | WU La Madeleine (HTTPS) -> PostgreSQL raw | 2026-12-22 14:05 | succeeded | 34 s | 1 |
+| 394 | WU Ichtegem (HTTPS) -> PostgreSQL raw | 2026-12-22 14:05 | succeeded | 34 s | 1 |
 
 ## 2. Contrôles dbt (dernier build)
 
@@ -33,7 +50,7 @@ _Généré le 2026-12-03 16:31 par `scripts/report_pipeline.py`._
 |---|---|---|---|---|
 | model | 11 | 11 | 0 | 0 |
 | seed | 1 | 1 | 0 | 0 |
-| test | 69 | 69 | 0 | 0 |
+| test | 70 | 70 | 0 | 0 |
 
 ## 3. Qualité par station
 

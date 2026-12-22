@@ -10,3 +10,6 @@ data/landing/
 
 # identifiant de télémétrie anonyme propre à chaque poste
 dbt/.user.yml
+
+# Sujet du TP : conservé en local, non publié
+docs/sujet/
